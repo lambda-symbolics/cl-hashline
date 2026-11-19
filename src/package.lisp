@@ -1,5 +1,5 @@
 (defpackage #:cl-hashline
-  (:documentation "Line-anchored text edits checked against an observed snapshot and its revision.")
+  (:documentation "Line-anchored text edits validatted against an observed snapshots and revisions thereof.")
   (:use #:cl)
   (:export #:line-anchor
            #:line-ending
