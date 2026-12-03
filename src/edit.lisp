@@ -159,15 +159,19 @@
                                 'list)
                :summary (format nil "~(~A~) ~D" name line)))))))
 
-(defun edit--normalize-operations (operations lines &key visible split-lines maximum-offset)
+(defun edit--normalize-operations (operations lines &key visible split-lines maximum-offset include-coordinates-p)
   "Validate and sort non-overlapping operations in original-line order."
   (unless (and operations (edit--proper-list-p operations))
     (edit--invalid operations ':empty-or-malformed-operations))
   (let ((normalized
           (loop for operation in operations
-                collect (edit--normalize-operation
-                         operation lines :visible visible :split-lines split-lines
-                                         :maximum-offset maximum-offset))))
+                for index from 0
+                for entry = (edit--normalize-operation
+                             operation lines :visible visible :split-lines split-lines
+                                             :maximum-offset maximum-offset)
+                collect (if include-coordinates-p
+                            (nconc entry (list :input-index index :added-start nil))
+                            entry))))
     (when (and (find ':replace-empty normalized :key (lambda (op) (getf op :kind)))
                (rest normalized))
       (edit--invalid operations ':combined-replace-empty))
@@ -181,37 +185,55 @@
 
 ;;;; -- Single-Pass Editing --
 
-(defun edit--apply-operations (lines operations)
+(defun edit--apply-operations (lines operations &key include-coordinates-p)
   "Apply sorted normalized OPERATIONS to original LINES in one pass."
   (when (eq (getf (first operations) :kind) ':replace-empty)
-    (return-from edit--apply-operations (copy-list (getf (first operations) :lines))))
+    (let ((operation (first operations)))
+      (when (and include-coordinates-p (getf operation :lines))
+        (setf (getf operation :added-start) 1))
+      (return-from edit--apply-operations (copy-list (getf operation :lines)))))
   (let ((result    nil)
         (line      1)
+        (next-line 1)
         (remaining operations)
         (total     (length lines)))
-    (loop while (<= line total)
-          for operation = (first remaining)
-          do (cond
-               ((and operation (= line (getf operation :start)))
-                (case (getf operation :kind)
-                  (:insert-before
-                   (dolist (new-line (getf operation :lines)) (push new-line result))
-                   (push (aref lines (1- line)) result)
-                   (incf line))
-                  (:insert-after
-                   (push (aref lines (1- line)) result)
-                   (dolist (new-line (getf operation :lines)) (push new-line result))
-                   (incf line))
-                  ((:replace :delete)
-                   (dolist (new-line (getf operation :lines)) (push new-line result))
-                   (setf line (1+ (getf operation :end)))))
-                (pop remaining))
-               (t
-                (push (aref lines (1- line)) result)
-                (incf line))))
+    (labels ((emit (text)
+               "Append TEXT and track the next result line."
+               (push text result)
+               (incf next-line))
+
+             (emit-original ()
+               "Copy the current original line and advance the original cursor."
+               (emit (aref lines (1- line)))
+               (incf line))
+
+             (emit-added (operation)
+               "Record the first added line number and append the operation lines."
+               (let ((added (getf operation :lines)))
+                 (when (and include-coordinates-p added)
+                   (setf (getf operation :added-start) next-line))
+                 (dolist (text added)
+                   (emit text)))))
+      (loop while (<= line total)
+            for operation = (first remaining)
+            do (cond
+                 ((and operation (= line (getf operation :start)))
+                  (case (getf operation :kind)
+                    (:insert-before
+                     (emit-added operation)
+                     (emit-original))
+                    (:insert-after
+                     (emit-original)
+                     (emit-added operation))
+                    ((:replace :delete)
+                     (emit-added operation)
+                     (setf line (1+ (getf operation :end)))))
+                  (pop remaining))
+                 (t
+                  (emit-original)))))
     (nreverse result)))
 
-(defun edit-text (content operations &key visible-lines split-lines (anchor-maximum-offset 3))
+(defun edit-text (content operations &key visible-lines split-lines (anchor-maximum-offset 3) include-coordinates-p)
   "Apply keyword-plist OPERATIONS to exact CONTENT and return text and normalized operations.
 
 VISIBLE-LINES is a STRUCTLISP integer interval set of fully observed one-based
@@ -223,7 +245,11 @@ content must split to an empty vector.
 Anchors identify the first four SHA-256 hex digits of UTF-8 logical lines. A
 supplied anchor must match exactly one visible line within ANCHOR-MAXIMUM-OFFSET
 of the requested number, even when that number already matches. All operation
-coordinates refer to the original content. Inputs and visibility are not mutated."
+coordinates refer to the original content. Inputs and visibility are not mutated.
+
+Normalized operations are sorted by resolved original line. If INCLUDE-COORDINATES-P is true,
+each also includes :INPUT-INDEX (zero-based position in OPERATIONS) and
+:ADDED-START (one-based first added line in the result, or NIL if none)."
   (check-type content string)
   (unless (functionp split-lines)
     (edit--invalid operations ':missing-splitter))
@@ -235,9 +261,11 @@ coordinates refer to the original content. Inputs and visibility are not mutated
          (visible    (edit--visible-lines visible-lines (length lines)))
          (normalized (edit--normalize-operations
                       operations lines :visible visible :split-lines split-lines
-                                       :maximum-offset anchor-maximum-offset))
+                                       :maximum-offset anchor-maximum-offset
+                                       :include-coordinates-p include-coordinates-p))
          (empty-op   (find ':replace-empty normalized :key (lambda (op) (getf op :kind)))))
-    (values (join-lines (edit--apply-operations lines normalized)
+    (values (join-lines (edit--apply-operations
+                         lines normalized :include-coordinates-p include-coordinates-p)
                        (if empty-op (getf empty-op :line-ending) (line-ending content))
                        (if empty-op (getf empty-op :final-newline-p) (final-newline-p content)))
             normalized)))

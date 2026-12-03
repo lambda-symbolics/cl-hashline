@@ -185,6 +185,36 @@
       (test--edit (test--text "same" "other" "same")
                   (list (list :op ':insert-after :line requested :anchor (line-anchor "same") :content "x"))))))
 
+(fiveam:test edit-coordinates
+  (let* ((text (test--text "a" "b" "c" "d" "e" "f" "g"))
+         (b    (line-anchor "b"))
+         (e    (line-anchor "e"))
+         (operations
+           (list (list :op ':insert-after :line 2 :anchor e :content "x")
+                 (list :op ':replace-lines :start-line 4 :end-line 4
+                       :start-anchor b :end-anchor b :content (test--text "y" "z"))
+                 (list :op ':delete-lines :start-line 4 :end-line 4)
+                 (list :op ':insert-before :line 7 :content "q")
+                 (list :op ':replace-lines :start-line 6 :end-line 6 :content ""))))
+    (multiple-value-bind (result normalized)
+        (edit-text text operations :visible-lines (test--visible '(1 . 8))
+                                    :split-lines #'test--split-lines
+                                    :include-coordinates-p t)
+      (fiveam:is (string= (test--text "a" "y" "z" "c" "e" "x" "q" "g") result))
+      (fiveam:is (equal '((1 2 2 2) (2 4 4 nil) (0 5 5 6) (4 6 6 nil) (3 7 7 7))
+                        (loop for entry in normalized
+                              collect (list (getf entry :input-index) (getf entry :start)
+                                            (getf entry :end) (getf entry :added-start)))))
+      (fiveam:is (equal (nth-value 1 (test--edit text operations))
+                        (loop for entry in normalized
+                              collect (ldiff entry (member :input-index entry)))))))
+  (multiple-value-bind (result normalized)
+      (edit-text "" '((:op :replace-empty :content "new"))
+                 :split-lines #'test--split-lines :include-coordinates-p t)
+    (fiveam:is (string= "new" result))
+    (fiveam:is (= 0 (getf (first normalized) :input-index)))
+    (fiveam:is (= 1 (getf (first normalized) :added-start)))))
+
 (fiveam:test overlaps-rejected
   (dolist (operations '(((:op :delete-lines :start-line 1 :end-line 2)
                          (:op :replace-lines :start-line 2 :end-line 3 :content "x"))

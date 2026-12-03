@@ -83,6 +83,9 @@ The second return value contains normalized plists with =kind= (=replace=,
 =delete=, =insert-before=, =insert-after=, or =replace-empty=), inclusive =start=
 and =end=, a list of logical =lines=, and a =summary= string. Empty-resource edits
 also include =line-ending= and =final-newline-p=.
+They are sorted by resolved original line. If you pass =:include-coordinates-p t=,
+each plist also includes =:input-index= (zero-based position in the input list)
+and =:added-start= (one-based first added line in the result, or =nil= if none).
 
 Use =line-ending=, =mixed-line-endings-p=, =final-newline-p= and =join-lines= to
 inspect or construct text with the same newline rules.
