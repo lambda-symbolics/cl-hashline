@@ -74,7 +74,8 @@ insertion anchors signal conditions. Range visibility must cover every target
 line, including interior lines. Empty replacement text deletes the target range.
 
 The engine preserves the original LF or CRLF convention and terminal-newline
-state. Deleting all lines produces an empty string. =replace-empty= uses its
+state, except that a final empty logical line needs a terminator to survive
+splitting. Deleting all lines produces an empty string. =replace-empty= uses its
 content's convention and terminal-newline state. Mixed LF/CRLF in the base
 snapshot or =replace-empty= content signals =mixed-line-endings=. Replacement
 and insertion content is converted to the base snapshot's line endings.

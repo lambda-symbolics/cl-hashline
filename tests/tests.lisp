@@ -185,6 +185,24 @@
       (test--edit (test--text "same" "other" "same")
                   (list (list :op ':insert-after :line requested :anchor (line-anchor "same") :content "x"))))))
 
+(fiveam:test final-empty-logical-line
+  (dolist (ending (list (string #\Newline) (format nil "~C~C" #\Return #\Newline)))
+    (let ((text (join-lines '("a" "b") ending nil)))
+      (dolist (operation (list (list :op ':insert-after :line 2 :content ending)
+                               (list :op ':replace-lines :start-line 2 :end-line 2 :content ending)))
+        (multiple-value-bind (result entries)
+            (edit-text text (list operation) :visible-lines (test--visible '(1 . 3))
+                                             :split-lines #'test--split-lines
+                                             :include-coordinates-p t)
+          (let ((lines (test--split-lines result)))
+            (fiveam:is (string= ending (line-ending result)))
+            (fiveam:is (= (length lines) (getf (first entries) :added-start)))
+            (fiveam:is (string= "" (aref lines (1- (length lines))))))))
+      (fiveam:is (equalp #("a" "")
+                         (test--split-lines
+                          (test--edit (join-lines '("a" "" "b") ending nil)
+                                      '((:op :delete-lines :start-line 3 :end-line 3)))))))))
+
 (fiveam:test anchor-window-diagnostics
   (let* ((text (test--text "x" "x" "x" "a" "b" "c" "d" "x"))
          (ops  (list (list :op ':insert-after :line 1 :anchor (line-anchor "x") :content "y"))))

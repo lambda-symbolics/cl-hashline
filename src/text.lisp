@@ -33,11 +33,9 @@
        (char= (char content (1- (length content))) #\Newline)))
 
 (defun join-lines (lines line-ending final-newline-p)
-  "Join logical LINES with LINE-ENDING and the requested terminal newline."
+  "Join logical LINES, terminating the last line when requested or when empty."
   (with-output-to-string (stream)
-    (loop for line in lines
-          for first-p = t then nil
-          unless first-p do (write-string line-ending stream)
-          do (write-string line stream))
-    (when (and final-newline-p lines)
-      (write-string line-ending stream))))
+    (loop for (line . more) on lines
+          do (write-string line stream)
+             (when (or more final-newline-p (zerop (length line)))
+               (write-string line-ending stream)))))
