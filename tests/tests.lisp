@@ -185,6 +185,23 @@
       (test--edit (test--text "same" "other" "same")
                   (list (list :op ':insert-after :line requested :anchor (line-anchor "same") :content "x"))))))
 
+(fiveam:test anchor-window-diagnostics
+  (let* ((text (test--text "x" "x" "x" "a" "b" "c" "d" "x"))
+         (ops  (list (list :op ':insert-after :line 1 :anchor (line-anchor "x") :content "y"))))
+    (fiveam:is (string= (test--text "x" "y" "x" "x" "a" "b" "c" "d" "x")
+                        (test--edit text ops (test--visible '(1 . 2) '(8 . 9)))))
+    (dolist (case '((((1 . 2) (3 . 4) (8 . 9)) :ambiguous (1 3 8))
+                    (((5 . 9)) :too-far (8))
+                    (((5 . 8)) :unmatched nil)))
+      (destructuring-bind (ranges reason matches) case
+        (handler-case
+            (progn
+              (test--edit text ops (apply #'test--visible ranges))
+              (fiveam:fail "Expected an anchor error."))
+          (anchor-error (condition)
+            (fiveam:is (eq reason (anchor-error-reason condition)))
+            (fiveam:is (equal matches (anchor-error-matches condition)))))))))
+
 (fiveam:test edit-coordinates
   (let* ((text (test--text "a" "b" "c" "d" "e" "f" "g"))
          (b    (line-anchor "b"))

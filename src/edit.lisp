@@ -76,32 +76,37 @@
             do (edit--invalid nil ':invalid-visible-lines :value visible))
     visible))
 
-(defun edit--resolve-line (lines visible requested-line &key anchor field maximum-offset)
+(defun edit--resolve-line (lines visible requested-line &key anchor field maximum-offset cache)
   "Resolve an optional anchor uniquely within the bounded visible correction window."
   (unless anchor
     (return-from edit--resolve-line requested-line))
-  (let* ((matches
-           (loop for interval across (structlisp:integer-interval-set->vector visible)
-                 append (loop for line from (structlisp:integer-interval-start interval)
-                              below (structlisp:integer-interval-end interval)
-                              when (string= anchor (line-anchor (aref lines (1- line))))
-                                collect line)))
-         (nearby (remove-if (lambda (line)
-                              (> (abs (- line requested-line)) maximum-offset))
-                            matches))
-         (reason (cond
-                   ((null matches)
-                    ':unmatched)
-                   ((null nearby)
-                    ':too-far)
-                   ((rest nearby)
-                    ':ambiguous))))
-    (when reason
-      (error 'anchor-error :anchor anchor :requested-line requested-line
-                           :field field :matches matches :reason reason))
-    (first nearby)))
+  (flet ((matches-p (line)
+           "Hash each inspected original line at most once per edit."
+           (string= anchor (or (gethash line cache)
+                               (setf (gethash line cache) (line-anchor (aref lines (1- line))))))))
+    (let ((nearby (loop for line from (max 1 (- requested-line maximum-offset))
+                        to (min (length lines) (+ requested-line maximum-offset))
+                        when (and (structlisp:integer-interval-set-contains-p visible line)
+                                  (matches-p line))
+                          collect line)))
+      (when (and nearby (null (rest nearby)))
+        (return-from edit--resolve-line (first nearby)))
+      ;; Only diagnostics need matches outside the correction window.
+      (let ((matches (loop for interval across (structlisp:integer-interval-set->vector visible)
+                           append (loop for line from (structlisp:integer-interval-start interval)
+                                        below (structlisp:integer-interval-end interval)
+                                        when (matches-p line) collect line))))
+        (error 'anchor-error :anchor anchor :requested-line requested-line
+                             :field field :matches matches
+                             :reason (cond
+                                       (nearby
+                                        ':ambiguous)
+                                       (matches
+                                        ':too-far)
+                                       (t
+                                        ':unmatched)))))))
 
-(defun edit--normalize-operation (operation lines &key visible split-lines maximum-offset)
+(defun edit--normalize-operation (operation lines &key visible split-lines maximum-offset cache)
   "Validate one keyword plist against exact original LINES and VISIBLE intervals."
   (unless (and (edit--proper-list-p operation) (evenp (length operation)))
     (edit--invalid operation ':malformed-plist))
@@ -130,11 +135,11 @@
                         '(:op :start-line :end-line :start-anchor :end-anchor)))
          (let ((start (edit--resolve-line
                        lines visible (edit--positive-line operation ':start-line)
-                       :anchor (edit--anchor operation ':start-anchor)
+                       :anchor (edit--anchor operation ':start-anchor) :cache cache
                        :field ':start-line :maximum-offset maximum-offset))
                (end   (edit--resolve-line
                        lines visible (edit--positive-line operation ':end-line)
-                       :anchor (edit--anchor operation ':end-anchor)
+                      :anchor (edit--anchor operation ':end-anchor) :cache cache
                        :field ':end-line :maximum-offset maximum-offset)))
            (unless (<= start end)
              (edit--invalid operation ':reversed-range))
@@ -149,7 +154,7 @@
        (edit--validate-fields operation '(:op :line :anchor :content))
        (let ((line (edit--resolve-line
                     lines visible (edit--positive-line operation ':line)
-                    :anchor (edit--anchor operation ':anchor)
+                     :anchor (edit--anchor operation ':anchor) :cache cache
                     :field ':line :maximum-offset maximum-offset)))
          (unless (structlisp:integer-interval-set-contains-p visible line)
            (error 'unseen-lines :start-line line :end-line line))
@@ -164,11 +169,12 @@
   (unless (and operations (edit--proper-list-p operations))
     (edit--invalid operations ':empty-or-malformed-operations))
   (let ((normalized
-          (loop for operation in operations
+          (loop with cache = (make-hash-table :test #'eql)
+                for operation in operations
                 for index from 0
                 for entry = (edit--normalize-operation
                              operation lines :visible visible :split-lines split-lines
-                                             :maximum-offset maximum-offset)
+                                            :maximum-offset maximum-offset :cache cache)
                 collect (if include-coordinates-p
                             (nconc entry (list :input-index index :added-start nil))
                             entry))))
