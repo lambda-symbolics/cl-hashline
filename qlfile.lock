@@ -16,5 +16,5 @@
   :version "ql-2024-10-12"))
 ("structlisp" .
  (:class qlot/source/git:source-git
-  :initargs (:remote-url "https://github.com/lambda-symbolics/structlisp.git" :ref "66bbfbe947b69f3105f71f5e4293637decc91746")
-  :version "git-66bbfbe947b69f3105f71f5e4293637decc91746"))
+  :initargs (:remote-url "https://github.com/lambda-symbolics/structlisp.git" :ref "ec25eaeef981c72279fe0352abe1de0e71a0248a")
+  :version "git-ec25eaeef981c72279fe0352abe1de0e71a0248a"))
