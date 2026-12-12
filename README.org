@@ -79,6 +79,9 @@ splitting. Deleting all lines produces an empty string. =replace-empty= uses its
 content's convention and terminal-newline state. Mixed LF/CRLF in the base
 snapshot or =replace-empty= content signals =mixed-line-endings=. Replacement
 and insertion content is converted to the base snapshot's line endings.
+A bare carriage return immediately before an emitted LF would be lost on
+splitting. =join-lines= and =edit-text= signal =invalid-operation= with
+reason =:ambiguous-cr-before-lf= for this boundary.
 
 The second return value contains normalized plists with =kind= (=replace=,
 =delete=, =insert-before=, =insert-after=, or =replace-empty=), inclusive =start=

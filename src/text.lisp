@@ -35,7 +35,12 @@
 (defun join-lines (lines line-ending final-newline-p)
   "Join logical LINES, terminating the last line when requested or when empty."
   (with-output-to-string (stream)
-    (loop for (line . more) on lines
+    (loop with lf-p = (and (= 1 (length line-ending)) (char= #\Newline (char line-ending 0)))
+          for (line . more) on lines
           do (write-string line stream)
              (when (or more final-newline-p (zerop (length line)))
+               (when (and lf-p (plusp (length line))
+                          (char= #\Return (char line (1- (length line)))))
+                 (error 'invalid-operation :operation nil :reason ':ambiguous-cr-before-lf
+                                           :field nil :value nil))
                (write-string line-ending stream)))))

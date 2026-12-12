@@ -185,6 +185,17 @@
       (test--edit (test--text "same" "other" "same")
                   (list (list :op ':insert-after :line requested :anchor (line-anchor "same") :content "x"))))))
 
+(fiveam:test bare-carriage-return-at-splice
+  (let* ((data (format nil "x~C" #\Return))
+         (ops  (list (list :op ':insert-before :line 1 :content data)))
+         (crlf (format nil "~C~C" #\Return #\Newline)))
+    (fiveam:signals invalid-operation (test--edit "a" ops))
+    (fiveam:signals invalid-operation (test--edit (test--text "a" "b") ops))
+    (fiveam:is (string= (test--text "a" data)
+                        (test--edit "a" (list (list :op ':insert-after :line 1 :content data)))))
+    (fiveam:is (equalp (vector data "a" "b")
+                       (test--split-lines (test--edit (join-lines '("a" "b") crlf nil) ops))))))
+
 (fiveam:test final-empty-logical-line
   (dolist (ending (list (string #\Newline) (format nil "~C~C" #\Return #\Newline)))
     (let ((text (join-lines '("a" "b") ending nil)))
